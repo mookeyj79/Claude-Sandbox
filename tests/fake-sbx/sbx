@@ -15,15 +15,25 @@ All state lives under $FAKE_SBX_DIR:
                              missing: not installed, so `sbx skills rm <name>` fails with
                                the real "is not installed" message
   skill-<owner>__<repo>      the same, for `sbx skills add <owner>/<repo>` without --skill
+  skills-store/<skill>/...   the host skills store: `sbx skills ls` lists each folder in it, with
+                               this folder as its STORE (none: no skills installed)
+  skills-ls-fails            if present, `sbx skills ls` fails
+  skills-cp-fails            if present, `sbx cp` to a sandbox's /tmp/agent-sandbox/skills fails
   create-fails-with-mounts   if present, `sbx create` with extra mounts fails
   workspace-sensitive        if present, `sbx create` refuses the workspace, as real sbx does when it
                                holds sbx's own state (the home folder or above)
                              `sbx create` also fails, as the real one does with no one to answer, when
                              a folder to mount doesn't exist: real sbx asks before creating it
-  setup-fails                if present, running sandbox/setup.sh fails (and creates nothing)
+  setup-fails                if present, preparing with sandbox/setup.sh fails (and creates nothing)
+  save-fails                 if present, `setup.sh --agent <id> --save` fails in every sandbox
+  sandboxes/<name>/fail-save the same, in this sandbox only
+  save/...                   what `setup.sh --save` writes to the staging out/ (default: nothing)
+  save-subscription/...      what `setup.sh --agent opencode --save` writes to the staging
+                               claude-subscription-out/ (default: nothing; other agents: no folder)
+  prepare-says               what preparing with sandbox/setup.sh prints on stdout (default: nothing)
   ls-plain                   if present, `sbx ls` prints statuses without the leading dot
   images                     the Images table rows for `sbx df --verbose`, one per line:
-                               <repository> <tag> <image id> <containers>
+                               <repository> <tag> <image id> <containers> [<created>, default 2w]
   image-<id>                 if it says fail, `sbx template rm <id>` fails
   version                    what `sbx version` prints (default: v0.54.1 and a commit)
   signed-in                  if present, sbx diagnose reports you signed in; `sbx login` creates it
@@ -34,6 +44,10 @@ All state lives under $FAKE_SBX_DIR:
   secret-github              the github secret's source, as `sbx secret set github --command` stored it
   secret-fails               if present, `sbx secret set` fails its verify step, as when the command
                                does
+  secrets                    the rows `sbx secret ls` prints under its header, as real sbx prints them
+                               (none: header only); a row whose scope is {sandbox} is printed once for
+                               each sandbox there is, scoped to it
+  secret-ls-fails            if present, `sbx secret ls` fails
 """
 import json
 import os
@@ -77,6 +91,9 @@ def cmd_cp(src, dst):
                     or os.path.exists(os.path.join(SANDBOXES, box, "fail-cp"))):
             print(f"cp failed: {box}", file=sys.stderr)
             return 1
+    if d_box and dst.endswith(":/tmp/agent-sandbox/skills") and os.path.exists(os.path.join(STATE, "skills-cp-fails")):
+        print(f"cp failed: {dst}", file=sys.stderr)
+        return 1
     if not os.path.exists(s):
         print(f"no such file: {src}", file=sys.stderr)
         return 1
@@ -92,7 +109,7 @@ def cmd_ls(args):
     rows = []
     if os.path.isdir(SANDBOXES):
         for name in sorted(os.listdir(SANDBOXES)):
-            rows.append({"name": name, "agent": "claude", "status": read(os.path.join(SANDBOXES, name, "status"))})
+            rows.append({"name": name, "agent": read(os.path.join(SANDBOXES, name, "agent"), "claude"), "status": read(os.path.join(SANDBOXES, name, "status"))})
     if "--json" in args:
         # Shape of the real output (sbx ls --json), extra fields included.
         print(json.dumps([{
@@ -109,12 +126,24 @@ def cmd_ls(args):
             plain = os.path.exists(os.path.join(STATE, "ls-plain"))
             dot = "●" if r["status"] == "running" else "○"
             status = r["status"] if plain else f"{dot} {r['status']}"
-            print(f"  {r['name']:<27} {r['agent']:<8} {status:<11} {'':<7} D:\\My Projects\\x, C:\\h:/claude-history-sandbox:ro   42m")
+            print(f"  {r['name']:<27} {r['agent']:<8} {status:<11} {'':<7} D:\\My Projects\\x, C:\\h:/agent-sandbox-history:ro   42m")
     return 0
 
 
 def cmd_skills(args):
     if args[:1] == ["update"]:
+        return 0
+    if args[:1] in (["ls"], ["list"]):
+        if os.path.exists(os.path.join(STATE, "skills-ls-fails")):
+            print("error: skills store unavailable", file=sys.stderr)
+            return 1
+        # Layout of the real table (docs/sbx-cli.md), including the leading blank line.
+        store = os.path.join(STATE, "skills-store")
+        print()
+        print(f"  {'SKILL':<33} STORE")
+        if os.path.isdir(store):
+            for skill in sorted(os.listdir(store)):
+                print(f"  {skill:<33} {store}")
         return 0
     if args[:1] in (["rm"], ["remove"], ["delete"]):
         names = [a for a in args[1:] if not a.startswith("-")]
@@ -152,8 +181,9 @@ def cmd_df(args):
     print("\n  Images space usage")
     print("  REPOSITORY                                TAG                IMAGE ID       CREATED   SIZE      SHARED SIZE   UNIQUE SIZE   CONTAINERS")
     for line in read(os.path.join(STATE, "images")).splitlines():
-        repo, tag, image, containers = line.split()
-        print(f"  {repo:<41} {tag:<18} {image:<14} 2w        unknown   25.05kB       unknown       {containers}")
+        repo, tag, image, containers, *created = line.split()
+        created = created[0] if created else "2w"
+        print(f"  {repo:<41} {tag:<18} {image:<14} {created:<9} unknown   25.05kB       unknown       {containers}")
     print("\n  Containers space usage")
     print("  CONTAINER ID   IMAGE                                    LOCAL VOLUMES   SIZE      CREATED   STATUS    NAMES")
     print("  26fd3c64ec27   sandbox-kit-assembled:8c076eb8c89a6a0d   1               1.332GB   16m       running   x")
@@ -221,6 +251,17 @@ def cmd_policy(args):
 
 
 def cmd_secret(args):
+    if args[:1] in (["ls"], ["list"]):
+        if os.path.exists(os.path.join(STATE, "secret-ls-fails")):
+            print("error: secret store unavailable", file=sys.stderr)
+            return 1
+        # Layout of the real table (docs/sbx-cli.md).
+        print(f"{'SCOPE':<40}{'TYPE':<10}{'NAME':<12}SECRET")
+        names = sorted(os.listdir(SANDBOXES)) if os.path.isdir(SANDBOXES) else []
+        for row in read(os.path.join(STATE, "secrets")).splitlines():
+            for line in ([row.replace("{sandbox}", n) for n in names] if "{sandbox}" in row else [row]):
+                print(line)
+        return 0
     if args[:2] == ["set", "github"] and "--command" in args:
         if os.path.exists(os.path.join(STATE, "secret-fails")):   # the real message
             print("\n  error: verify command failed (exit_status): command: exit status 1 (use --show-error to "
@@ -240,7 +281,7 @@ def main(argv):
 
     if cmd == "create":
         name = args[args.index("--name") + 1]
-        extra = args[args.index("--name") + 4:]   # after: --name <name> claude <workspace>
+        extra = args[args.index("--name") + 4:]   # after: --name <name> <agent> <workspace>
         if os.path.exists(os.path.join(STATE, "workspace-sensitive")):   # the real message
             workspace = json.dumps(args[args.index("--name") + 3])
             print(f"error: mount {workspace} overlaps Sandboxes configuration, data, state or credentials; "
@@ -261,6 +302,7 @@ def main(argv):
                           file=sys.stderr)
                 return 1
         write(os.path.join(SANDBOXES, name, "status"), "running")
+        write(os.path.join(SANDBOXES, name, "agent"), args[args.index("--name") + 2])
         os.makedirs(os.path.join(SANDBOXES, name, "fs"), exist_ok=True)
         return 0
     if cmd == "cp":
@@ -269,13 +311,36 @@ def main(argv):
         rest = [a for a in args if a not in ("-i", "-it")]
         name = rest[0]
         write(os.path.join(SANDBOXES, name, "status"), "running")   # real sbx starts a stopped sandbox first
-        # The real setup script always creates ~/.claude/projects; the fake does the same.
-        # (sandbox/setup.sh itself is tested in tests/setup.bats.)
-        if rest[1:3] == ["bash", "/tmp/claude-sandbox/setup.sh"]:
+        # sandbox/setup.sh itself is tested in tests/setup.bats; the fake only does what the
+        # wrappers see of it, the same for every agent.
+        if rest[1:3] == ["bash", "/tmp/agent-sandbox/setup.sh"]:
+            if "--save" in rest:   # writes the agent's history to the staging out/
+                if (os.path.exists(os.path.join(STATE, "save-fails"))
+                        or os.path.exists(os.path.join(SANDBOXES, name, "fail-save"))):
+                    print("agent-sandbox: couldn't save history", file=sys.stderr)
+                    return 1
+                out = os.path.join(SANDBOXES, name, "fs", "tmp/agent-sandbox/out")
+                shutil.rmtree(out, ignore_errors=True)
+                save = os.path.join(STATE, "save")
+                if os.path.isdir(save):
+                    shutil.copytree(save, out)
+                else:
+                    os.makedirs(out)
+                if read(os.path.join(SANDBOXES, name, "agent")) == "opencode":
+                    keep = os.path.join(SANDBOXES, name, "fs", "tmp/agent-sandbox/claude-subscription-out")
+                    shutil.rmtree(keep, ignore_errors=True)
+                    sub = os.path.join(STATE, "save-subscription")
+                    if os.path.isdir(sub):
+                        shutil.copytree(sub, keep)
+                    else:
+                        os.makedirs(keep)
+                return 0
             if os.path.exists(os.path.join(STATE, "setup-fails")):
-                print("claude-sandbox: couldn't restore session history", file=sys.stderr)
+                print("agent-sandbox: couldn't restore session history", file=sys.stderr)
                 return 1
-            os.makedirs(os.path.join(SANDBOXES, name, "fs", "home/agent/.claude/projects"), exist_ok=True)
+            says = read(os.path.join(STATE, "prepare-says"))
+            if says:
+                print(says)
         return int(read(os.path.join(SANDBOXES, name, "exec-exit"), "0"))
     if cmd == "stop":
         write(os.path.join(SANDBOXES, args[0], "status"), "stopped")

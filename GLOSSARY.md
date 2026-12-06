@@ -41,10 +41,10 @@ Copy this repo's `sandbox/` folder and the project's history into a new sandbox,
 _Avoid_: setup (that's the script), init, bootstrap
 
 **Staging folder**:
-`/tmp/agent-sandbox` inside a sandbox, where prepare puts `sandbox/` and the project's history (`history/`). It's the only path the wrappers and `sandbox/setup.sh` both know.
+`/tmp/agent-sandbox` inside a sandbox, where prepare puts `sandbox/` and the project's history (`history/`), and close's save step writes the history to copy out (`out/`). It's the only path the wrappers and `sandbox/setup.sh` both know.
 
 **Close (a sandbox)**:
-Save a sandbox's history to the history store, then delete it. If the save fails, the sandbox is kept, stopped, instead.
+Save a sandbox's history to the history store (the agent's save step writes it to `out/`, which is copied to the store), then delete it. If the save step or the copy fails, the sandbox is kept, stopped, instead.
 _Avoid_: cleanup, remove, release
 
 **Leftover sandbox**:

@@ -4,7 +4,7 @@
 
 If you need behaviour that isn't here, ask the user to run the command on the host and paste the output. Then add it to this page in the same change.
 
-Last captured from **0.54.0**. Minimum version: **0.51.0** (`sbx version`), the first one with the read-only mounts the wrappers add.
+Last captured from **0.55.0**. Minimum version: **0.51.0** (`sbx version`), the first one with the read-only mounts the wrappers add.
 
 ## `sbx skills add`
 
@@ -71,6 +71,26 @@ The wrappers install one skill (or one whole repo) per call with `--no-input`. O
 
 Re-downloads every skill installed with `sbx skills add` from the repo it came from. It **doesn't** add skills that were never installed, which is why the wrappers install new repo skills themselves (#11).
 
+It still works for skills installed from the repo's old name, `mookeyj79/Claude-Sandbox`, through GitHub's redirect to `mookeyj79/Agent-Sandbox`, so no `rm` and re-add is needed. From #97, sbx 0.55.0 on Windows, with this repo's six skills installed under the old name:
+
+```
+❯ sbx skills update
+Skill "ai-behavior-trees-utility-ai" is already up to date
+...
+Updated skill clean-docs
+Updated skill clean-git
+Updated skill clean-repo
+Updated skill create-human-guide
+...
+Updated skill land
+...
+Updated skill update-readme
+...
+Updated 6 skills in C:\Users\<user>\AppData\Local\DockerSandboxes\sandboxes\state\agent-skills
+```
+
+The same redirect serves `git ls-remote` on the old URL (same `HEAD`), the old raw `install.sh` and `install.ps1` URLs (HTTP 200, same size) and `gh repo view mookeyj79/Claude-Sandbox` (prints `"nameWithOwner":"mookeyj79/Agent-Sandbox"`).
+
 ## `sbx skills rm` and `sbx skills ls`
 
 `sbx skills rm SKILL... [-f|--force]` (aliases `remove`, `delete`) removes skills from the store; it asks for confirmation unless given `--force`. Removal reaches running sandboxes at once: their link to the skill stops resolving.
@@ -94,6 +114,10 @@ The wrappers count that as removed, since it's usually a skill already removed b
   ai-behavior-trees-utility-ai      C:\Users\mooke\AppData\Local\DockerSandboxes\sandboxes\state\agent-skills
   land                              C:\Users\mooke\AppData\Local\DockerSandboxes\sandboxes\state\agent-skills
 ```
+
+Captured with stdout not a terminal (sbx 0.55.0), the table has no leading blank line or indent; the wrappers split on whitespace, so both parse.
+
+For agents whose kit mounts no skills store (`docker-agent`, `kiro`; see [the basic agents' kits](#the-basic-agents-kits)), the wrappers read the store's path from the first row's STORE column (everything after the skill name, which has no spaces) and `sbx cp` that folder into the sandbox. With no skills installed they copy nothing. What `ls` prints with no skills isn't captured; the fake prints only the header.
 
 ## Disk usage: `sbx df`, `sbx prune`, `sbx reset`
 
@@ -142,7 +166,7 @@ Each sandbox has two sparse disk files, sized at their maximum: a 20 GB writable
   Removed template fd56087ae3f3
 ```
 
-Removing the image ID removes all of its rows. Once a day the wrappers remove every image whose rows all show 0 containers, just after creating their own sandbox, so the image it runs on is in use. sbx has no command of its own to prune images.
+Removing the image ID removes all of its rows. Once a day the wrappers remove every image whose rows all show 0 containers and that is not the newest (by CREATED) of one of its repositories, just after creating their own sandbox, so the image it runs on is in use. `sandbox-kit-assembled` is shared by every kit, so it counts only for an image with no other repository. Keeping each kit's newest image matters with several agents: a start whose kit image was removed shows `image — pulling…` and took 5 minutes or more on the host. sbx has no command of its own to prune images.
 
 `sbx prune` removes only **stopped sandboxes**, never images. `--dry-run` lists them, `--force` skips the confirmation, and `--filter until=<RFC 3339 | Unix time | Go duration>` keeps sandboxes stopped more recently. It also deletes secrets scoped to each pruned sandbox.
 
@@ -158,6 +182,12 @@ The table, real output. A stopped sandbox has a hollow `○`, a running one `●
   SANDBOX                               AGENT    STATUS      PORTS   WORKSPACE                                                                                               CREATED
   claude-claude-sandbox-a2047990-vsqj   claude   ● running           D:\Dev\Claude-Sandbox, C:\Users\mooke\AppData\Local\claude-sandbox\history:/claude-history-sandbox:ro   48m
   stop-test                             claude   ○ stopped           C:\Users\mooke
+```
+
+A mount whose host folder is gone is marked `(missing)` in WORKSPACE (sbx 0.55.0). Here a sandbox from the old wrapper lost its history folder when the new wrapper moved `claude-sandbox\history` (#113):
+
+```
+claude-ai-environment-48af6ad7-pxru   claude   ● running           D:\Dev\AI-Environment, C:\Users\<user>\AppData\Local\claude-sandbox\history:/claude-history-sandbox:ro (missing), C:\Users\<user>\.claude\projects:/claude-history-host:ro   10h
 ```
 
 `sbx ls --json` (the PowerShell wrapper reads `name` and `status`):
@@ -191,6 +221,8 @@ The table, real output. A stopped sandbox has a hollow `○`, a running one `●
 ```
 v0.54.1 3df896d5784200e8dfe6dca28ebd7102fe064169
 ```
+
+sbx 0.55.0 adds a prefix and the build: `sbx version v0.55.0 4e3a1998da25c1634f14e4c6ddc6ccefc9904449 (build 46438929366.1)`. The install takes the first `x.y.z`, so both match.
 
 sbx has no `whoami` or status command, and `sbx login --no-input` fails the same way whether or not you're signed in:
 
@@ -304,6 +336,81 @@ error: mount "C:\\Users\\<user>" overlaps Sandboxes configuration, data, state o
 ```
 
 The wrappers match `overlaps Sandboxes configuration` and stop with their own message, without the retry below. They don't enable `mounts.allowSensitiveState`: it would hand the sandbox sbx's credentials. Not captured: which folders count on macOS and Linux, and where that setting lives.
+
+**An `opencode` sandbox:** the same shape, `sbx create --no-input --name <name> opencode <workspace> [mounts]`. It asks nothing under `--no-input`; with no OpenAI sign-in stored it only warns. Real output from sbx 0.55.0 on Windows (kit OpenCode 2.4.4), with the mounts the wrappers used then:
+
+```
+❯ sbx create --no-input --name sbx-oc-test opencode D:\Dev\AI-Environment\Claude-Sandbox C:\Users\<user>\AppData\Local\claude-sandbox\history:/claude-history-sandbox:ro C:\Users\<user>\.claude\projects:/claude-history-host:ro
+  ○ opencode — now ships as a kit; resolving docker.io/sbx/opencode:latest
+
+SANDBOX
+  Name:       sbx-oc-test
+  Agent:      opencode
+  Kit:        docker.io/sbx/opencode@sha256:6d197ab2...
+  Workspace:  D:\Dev\AI-Environment\Claude-Sandbox → /d/Dev/AI-Environment/Claude-Sandbox (rw)
+              C:\Users\<user>\AppData\Local\claude-sandbox\history → /claude-history-sandbox (ro)
+              C:\Users\<user>\.claude\projects → /claude-history-host (ro)
+  Skills:     122 entries · read-only
+    Source:   C:\Users\<user>\AppData\Local\DockerSandboxes\sandboxes\state\agent-skills
+    Target:   /home/agent/.config/opencode/skills
+  ...
+
+IMAGE
+  ○ image — checking…
+  ✓ image — ready
+warning: no OpenAI credentials available; opencode will start logged-out. Set credentials on the host before creating sandboxes: sign in with ChatGPT (recommended) or store an OpenAI API key read from stdin
+  try: sbx secret set openai --oauth
+   or: sbx secret set openai
+
+  ✓ Created sandbox sbx-oc-test
+```
+
+`sbx ls` shows `opencode` in the AGENT column (`"agent": "opencode"` in `--json`). `sbx exec` starts in the project's same-path mount, as for `claude`, and inherits `OPENCODE_CONFIG_CONTENT={"permission":{"*":"allow"}}`. The kit's `~/.config/opencode/AGENTS.md` holds sbx's `<!-- sbx:guidance start/end -->` block and an `# OpenCode` note; because it exists, OpenCode never loads `~/.claude/CLAUDE.md` (which doesn't exist there either). The kit has no `python3`. From #59.
+
+### The basic agents' kits
+
+From #113: sbx 0.55.0 on Windows, `sbx create --no-input --name <name> <agent> <workspace> <history mounts>` for each kit, with 122 skills installed. Every create asked nothing and exited 0. The kits run as `agent` (uid 1000, `HOME=/home/agent`), start in the project's same-path mount and set `GH_TOKEN`.
+
+| Agent | Kit | `Skills:` line, Target | Store mounted at (`sbx ls --json`) | Binary, version | Guidance file in the kit |
+|---|---|---|---|---|---|
+| `codex` | `sha256:1021dd3b…` | `read-only`, `~/.agents/skills` | `~/.agents/skills` | `~/.local/bin/codex`, codex-cli 0.174.0 | `~/.codex/AGENTS.md` (404 lines) |
+| `copilot` | `sha256:2b5769bb…` | `linked, read-only`, `~/.copilot/skills` | `/run/sbx/skills-shared` | `~/.local/bin/copilot`, 1.0.121 | none |
+| `cursor` | `sha256:20baa863…` | `read-only`, `~/.cursor/skills` | `~/.cursor/skills` | `~/.local/bin/cursor-agent`, 2026.12.04-3564be9 | none |
+| `devin` | `sha256:d14fb29e…` | `linked, read-only`, `~/.agents/skills` | `/run/sbx/skills-shared` | `~/.local/bin/devin`, 3000.16.16 | `~/AGENTS.md` (390 lines) |
+| `docker-agent` | `sha256:523e9cd0…` | no `Skills:` line | none | `/usr/local/bin/docker-agent`, v1.170.1 | `~/AGENTS.md` (373 lines) |
+| `droid` | `sha256:692f4441…` | `linked, read-only`, `~/.factory/skills` | `/run/sbx/skills-shared` | `~/.local/bin/droid`, 1.28.0 | none |
+| `kiro` | `sha256:84f4ccb3…` | no `Skills:` line | none | `~/.local/bin/kiro-cli`, 3.8.2 | none |
+
+`linked` kits mount the store at `/run/sbx/skills-shared` and fill the Target with links to it; either way the Target listed 122 entries. `docker-agent` and `kiro` really mount no store, and the kit has no `~/.agents` folder. Only `codex` prints a credential line (`✓ OpenAI — using stored OAuth credentials`, from the stored `openai` secret). A `linked` kit, and one with no store:
+
+```
+❯ sbx create --no-input --name hc113-copilot copilot D:\...\create-copilot C:\Users\<user>\AppData\Local\agent-sandbox\history:/agent-sandbox-history:ro C:\Users\<user>\.claude\projects:/claude-history-host:ro
+  ○ copilot — now ships as a kit; resolving docker.io/sbx/copilot:latest
+
+SANDBOX
+  Name:       hc113-copilot
+  Agent:      copilot
+  Kit:        docker.io/sbx/copilot@sha256:2b5769bb...
+  Workspace:  D:\...\create-copilot → /d/.../create-copilot (rw)
+              C:\Users\<user>\AppData\Local\agent-sandbox\history → /agent-sandbox-history (ro)
+              C:\Users\<user>\.claude\projects → /claude-history-host (ro)
+  Skills:     122 entries · linked, read-only
+    Source:   C:\Users\<user>\AppData\Local\DockerSandboxes\sandboxes\state\agent-skills
+    Target:   /home/agent/.copilot/skills
+  ...
+  ✓ Created sandbox hc113-copilot
+
+❯ sbx create --no-input --name hc113-kiro kiro ...
+  ...
+              C:\Users\<user>\.claude\projects → /claude-history-host (ro)
+  Image:      docker.io/sbx/kiro@sha256:84f4ccb3...
+  ...
+  ✓ Created sandbox hc113-kiro
+```
+
+In each kit: `codex`'s `~/.codex/config.toml` sets `approval_policy = "never"`, `sandbox_mode = "danger-full-access"` and `model_provider = "sandboxd"`. The launch flags the wrappers pass are all in `--help`: `copilot --yolo`, `cursor-agent --yolo` ("Alias for --force"), `devin --permission-mode dangerous` and `--respect-workspace-trust`, `docker-agent run --yolo` (also `--exec` and `--model [agent=]provider/model`, repeatable), `droid --auto low|medium|high`, `kiro-cli chat --trust-all-tools`. Credential variables (names only): `codex` `OPENAI_API_KEY`; `copilot` `COPILOT_GITHUB_TOKEN`; `droid` `FACTORY_API_KEY`; `docker-agent` `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GITHUB_TOKEN`; `cursor` and `kiro` none. `docker-agent run --help` says its agent picker offers "the built-in agents plus any configs in ~/.agents", and `--no-kit` skips staging "a docker-agent kit (skills, prompt files) when running in a sandbox". `kiro-cli whoami` prints `Not logged in`; `kiro-cli login` takes `--use-device-flow`, `--license free|pro` and `--social google|github`.
+
+**Through the wrapper** (`agent-sandbox --agent <id>`, d875927): `codex` and `copilot` signed in as the README says, started without an approval prompt, saw the skills and the sandbox's working rules, ran a shell command in the project, and close deleted the sandbox. `docker-agent`'s close also deleted its sandbox. Not run, for want of an account: `cursor`, `devin`, `docker-agent` (a turn), `droid`, `kiro`. Not captured: turns against an Ollama server (none was running), and what `sbx skills ls` prints with no skills installed.
 
 ## `sbx exec` on a stopped sandbox
 
@@ -466,6 +573,34 @@ http://127.0.0.1:49374
 
 `native.rateLimit` holds both windows under `unifiedWindows`, not just the latest one. There, `utilization` is a fraction (0 to 1), where `oauth/usage` gives a percent, and `resetsAt` is in Unix seconds.
 
+### `claude-agent` through the wrapper
+
+From #107: sbx 0.55.0 on Windows, `opencode` kit `sha256:93dcef58…`, `claude` 2.1.337, the wrapper at 8b22ff9 with the Claude subscription on, the global `anthropic` and `openai` secrets `(oauth configured)` and no Anthropic API key stored. Turns used `claude-agent/haiku`.
+
+**Before a login**, a turn fails with `Claude Code is not logged in. Run \`claude auth login\` in a terminal.` `sbx exec -it <box> claude auth login` finds `claude` (through the `/usr/local/bin` link) and ends with `Login successful`, and so does `sbx exec <box> claude --version`, with no shell.
+
+**A fresh login is picked up without `opencode service restart`.** The next turn replied `pong`, with `native.rateLimit` set, so on the subscription.
+
+**A refresh rotates both tokens.** With `expiresAt` set a minute in the past, one turn refreshed first: new access and refresh tokens, `expiresAt` 8 hours on. `refreshTokenExpiresAt` didn't move forward: it went from `2027-01-04 09:49:41Z` to `09:49:40Z`, one second earlier. It is fixed at login (about 30 days), so it can't tell a refreshed login from the one it replaced. So the wrappers keep whichever saved login has the later `expiresAt`; the older file's refresh token has been rotated away. "Expired" still means `refreshTokenExpiresAt` has passed.
+
+**A second sandbox restores the saved login and the cached `claude`.** `authMethod` was `claude.ai` and a turn ran on the subscription with no new login. The cached binary is a plain file at `~/.local/bin/claude`, so `claude update` won't replace it:
+
+```
+$ claude update        # in the sandbox
+Current version: 2.1.337
+Checking for updates to latest version…
+
+Warning: /home/agent/.local/bin/claude was not created by the native installer (it is not a symlink into the versions/ directory), so auto-update leaves it untouched.
+Fix: If you put a launcher wrapper there on purpose, this is expected — new versions still install under $XDG_DATA_HOME/claude/versions, your launcher decides what runs, ...
+Claude Code is up to date (2.1.337)
+```
+
+It exits 0. So setup now puts the cached binary in `~/.local/share/claude/versions/<version>` with `~/.local/bin/claude` linked to it, as the native installer does, and close saves the version the link points to. Whether `claude update` then moves the link to a newer version isn't captured: none was out.
+
+**ChatGPT `wham/usage` needs no account id.** OpenCode's `openai` credential is `oauth`, with the 23-character stand-in `oai-oat01-proxy-managed` as access token and no account id in its metadata. The request with that stand-in answers HTTP 200 with and without `ChatGPT-Account-Id`, so the proxy swaps it for the real token. The body's windows: `primary` (`limit_window_seconds` 18000) and `secondary` (604800), each with `used_percent` and `reset_at` in Unix seconds. The plan-usage footer was reported working, with no detail recorded.
+
+Not captured: whether a turn still uses the subscription with a sandbox-scoped Anthropic API key stored, and a revoked login (#87).
+
 ### sbx's stored Claude sign-in in an `opencode` sandbox
 
 **It doesn't reach `claude` there, even when `claude` gets the `claude` kit's own setup.** Captured with sbx 0.55 on Windows (`claude` kit `sha256:19241760…`, `opencode` kit `sha256:93dcef58…`, `claude` 2.1.337), with the global `anthropic` secret `(oauth configured)` from `/login` in a `claude` sandbox and no Anthropic API key stored. A fresh `claude` sandbox starts with `authMethod: claude.ai`. Its setup was copied into an `opencode` sandbox with `claude` installed: its 3 `ANTHROPIC_*`/`CLAUDE_*` variables (through a wrapper that also unsets the kit's `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`), `~/.claude/.credentials.json` (286 bytes), `~/.claude/settings.json` and `~/.claude.json`.
@@ -497,6 +632,83 @@ Through `claude-agent` (connected with `OPENCODE_CLAUDE_PATH` set to that wrappe
 ```
 
 What the `claude` kit's credentials file and variables hold wasn't captured (that step of the check failed). The small file and the failed refresh suggest it holds a stand-in that sbx's proxy swaps for the real token only in a `claude` sandbox. So in an `opencode` sandbox, `claude` needs its own `claude auth login` (see [Claude in an `opencode` sandbox](#claude-in-an-opencode-sandbox)).
+
+## OpenCode in its kit (#103)
+
+From host check #103: sbx 0.55.0 on Windows, OpenCode 2.4.5 (already the newest 2.x, so setup updated nothing), the wrapper at d875927, with the secrets below. A probe sandbox ran `sandbox/setup.sh` as the wrapper does, then one `opencode run` turn per check.
+
+```
+❯ sbx secret ls
+SCOPE                                   TYPE      NAME        SECRET
+(global)                                service   github      (stored)
+claude-mikewashere-blog-c0a307ea-fry4   service   github      (stored)
+(global)                                service   anthropic   (oauth configured)
+(global)                                service   openai      (oauth configured)
+```
+
+The wrappers pass OpenCode's setup the global rows and the rows scoped to its sandbox, as `SBX_SECRETS=github,anthropic:oauth,openai:oauth`. That a `google`, `groq`, `openrouter` or `xai` secret is named after OpenCode's provider id isn't captured: none was stored.
+
+### Providers: only a stored secret works
+
+The kit sets a stand-in key for six providers, and OpenCode keeps OAuth of its own for two:
+
+```
+❯ opencode auth list
+Anthropic       ANTHROPIC_API_KEY           environment
+GitHub Copilot  OAuth                       stored
+Google          GOOGLE_GENERATIVE_AI_API_KEYenvironment
+Groq            GROQ_API_KEY                environment
+OpenAI          OAuth                       stored
+OpenAI          OPENAI_API_KEY              environment
+OpenRouter      OPENROUTER_API_KEY          environment
+xAI             XAI_API_KEY                 environment
+```
+
+With the subscription on, `Claude Agent  Claude Agent  stored` is listed too. `opencode models` listed 17 anthropic, 18 google, 7 groq, 20 openai, 12 opencode, 335 openrouter and 7 xai models (plus 1 ollama). One `opencode run -m <model> --format json "Reply with the single word: pong"` each:
+
+| Provider | Model | Result |
+|---|---|---|
+| anthropic | `claude-fable-5-2-fast` | `provider.auth` 401 `invalid x-api-key` |
+| google | `gemini-2.5-flash-lite` | 400 `API key not valid. Please pass a valid API key.` |
+| groq | `allam-2-7b` | 401 `Invalid API Key` |
+| openrouter | `aion-labs/aion-3.0-mini` | 401 `Missing Authentication header` |
+| xai | `grok-4.20-0309-non-reasoning` | 400 `Incorrect API key provided.` |
+| openai | `gpt-5.6-luna-fast` | `pong` in 2 s (the `openai` OAuth secret) |
+| opencode | `deepseek-v4.1-flash-free` | `pong` in 1 s (free, no sign-in) |
+
+So the proxy swaps in a real key only for a provider with a secret, and the `anthropic` `(oauth configured)` secret is no key outside a `claude` sandbox (see [sbx's stored Claude sign-in](#sbxs-stored-claude-sign-in-in-an-opencode-sandbox)). The kit's `opencode.json` sets no `model`. A plugin's `generate.text` with no model failed with `Missing Authentication header`, so OpenCode's own default was on one of the broken providers. Setup therefore writes `disabled_providers` for each stand-in provider without a usable secret, and sets a default model (README: "OpenCode's model and providers"). OpenCode's docs mark `disabled_providers` deprecated in favour of `policies` (`provider.use`); that it still hides a provider in 2.4.5 isn't captured. Neither are OpenCode's docs clear on where the TUI keeps the last model picked, so the wrappers carry none to the next sandbox.
+
+The TUI takes no `-m`: `opencode -m <model>` fails with `Unrecognized flag: -m`. Only `opencode run` has it. Switching with `/models` in the TUI works.
+
+### Sessions
+
+`opencode session list --format json` gives `id`, `title` (missing until one is made), `updated` and `created` in milliseconds, `projectId` and `directory`, and lists only the sessions of the folder it runs in (`[]` in `/tmp`). `session export <id>` prints `{info, messages}`, with `info.time.updated` equal to the list's `updated`. `session import <file> --directory <dir>` puts the session in `<dir>` only, prints `Imported session: <id>`, and for a session already there prints `Session already exists` and exits 0, but sets its `updated` to the time of the import. A turn that used the task tool left no child session id in the parent's export.
+
+Through the wrapper, `opencode run` saved one session file on exit, and the user saw save on exit and `opencode -c` resume work in the TUI by hand. A kept sandbox whose save failed (the TUI run in this check) is still being diagnosed.
+
+### Plugins
+
+A local `.ts` plugin in `~/.config/opencode/plugins/` loads under the kit, once per OpenCode instance: 9 loads in one check, each from `cwd` `/home/agent`. `ctx.location` is per instance: `{directory, workspaceID, project: {id, directory, canonical}}`, the project folder for most, but `/tmp` and `/tmp/oc-other` for instances that had served sessions there. So the rm guard reads the project from a file setup writes, `~/.config/opencode/agent-sandbox-project`, before `ctx.location.directory`.
+
+- **rm guard:** `rm -rf victim-guard` (a repo at the project's top) was blocked. The thrown message is the tool's `error`, the model quoted its `! rm -rf <path>` advice, and the user saw the block and ran the advice with `!` in the TUI. Without `python3` a recursive rm was refused with the `python3 is missing` message. The check's "outside the project" turn ran `rm -rf /tmp/oc-free .`, the prompt's closing ` .` included; it was blocked for deleting `.`, the project folder, which is right.
+- **Approval judge:** the `evaluate` hook fires under the kit. On `openai/gpt-5.6-luna-fast` it allowed an edit, asked for `git push` and a global git config change, and denied a force-push to `main` and deleting a remote branch, each in 5 to 8 s. The user saw its approval prompt in the TUI.
+- **Plan usage:** events arrive as `{type, data}` (`session.created`, `session.step.started`, `session.step.ended`). An openai turn has no `data.native.rateLimit`. `integration.connection` for openai is `{type: "credential", method: "oauth"}` and resolves to `{type: "oauth", refresh, access, expires}` with no account id, and `wham/usage` with that stand-in answers HTTP 200. The user saw the footer in the TUI.
+
+### Ollama
+
+The provider setup writes is listed (`ollama/<model>` in `opencode models`). A model the server runs at 4096 tokens fails: OpenCode's compaction ran a `subagent` call to summarize and failed with `compaction.failed: Compaction summary did not match the required template`, and the turn never answered. Setup now warns about any model under 16384. A Windows `netsh interface portproxy` forward listening on IPv4 `127.0.0.1:11435` only is reached as `host.docker.internal:11435` (HTTP 200): the proxy falls back from `[::1]`.
+
+## A host service through `host.docker.internal` (Ollama)
+
+Captured with sbx 0.55 on Windows, Ollama 0.40.19 on the host at `localhost:11434` ([#91](https://github.com/mookeyj79/Agent-Sandbox/issues/91)). From every kit, with no policy change, `curl http://host.docker.internal:11434/api/tags` answers HTTP 200 in under 0.1 s with Ollama's `{"models":[{"name":"qwen3:8b",...}]}`.
+
+**With the server stopped, the sbx proxy answers itself**, with HTTP 502, and curl exits 0:
+
+```
+sbx proxy: upstream request to localhost:11434 failed: dial tcp [::1]:11434: connectex: No connection could be made because the target machine actively refused it.
+```
+
+So `sandbox/setup.sh` treats anything but HTTP 200 as a dead server, and quotes the body in its warning.
 
 ## Not captured yet
 

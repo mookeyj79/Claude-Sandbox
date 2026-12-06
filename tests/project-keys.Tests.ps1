@@ -10,11 +10,11 @@ BeforeDiscovery {
 BeforeAll {
     . (Join-Path $PSScriptRoot 'Helpers.ps1')
     $null = Initialize-FakeSbx
-    . (Join-Path $RepoRoot 'claude-sandbox.ps1')
+    . (Join-Path $RepoRoot 'agent-sandbox.ps1')
 }
 
-Describe 'Get-ClaudeSandboxProjectKey' {
+Describe 'Get-AgentSandboxProjectKey' {
     It '<Path> is <Key>' -ForEach $cases {
-        Get-ClaudeSandboxProjectKey $Path | Should -BeExactly $Key
+        Get-AgentSandboxProjectKey $Path | Should -BeExactly $Key
     }
 }

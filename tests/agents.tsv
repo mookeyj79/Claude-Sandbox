@@ -1,0 +1,11 @@
+# The agent table both wrappers must hold (tests/agents.bats, tests/agents.Tests.ps1), in table order.
+# id	host binary (alternatives split by |, first found wins)	defines <id>	skills (kit|copy)	settings passed to sandbox/setup.sh
+claude	claude	yes	kit	AGENT_SANDBOX_CLAUDE_MODEL AGENT_SANDBOX_CLAUDE_EFFORT AGENT_SANDBOX_CLAUDE_PERMISSION_MODE
+opencode	opencode	yes	kit	AGENT_SANDBOX_OPENCODE_PERMISSION_MODE AGENT_SANDBOX_OLLAMA AGENT_SANDBOX_OPENCODE_CLAUDE_SUBSCRIPTION AGENT_SANDBOX_OPENCODE_MODEL
+codex	codex	yes	kit	AGENT_SANDBOX_OLLAMA
+copilot	copilot	yes	kit	AGENT_SANDBOX_OLLAMA
+cursor	cursor-agent|agent	no	kit	
+devin	devin	yes	kit	
+docker-agent	docker-agent|docker agent	yes	copy	AGENT_SANDBOX_OLLAMA
+droid	droid	yes	kit	
+kiro	kiro-cli	no	copy	

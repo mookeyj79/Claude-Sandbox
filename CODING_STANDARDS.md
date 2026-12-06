@@ -12,4 +12,4 @@ A new `sbx` call, flag, or parsed piece of `sbx` output must match `docs/sbx-cli
 
 ## Messages users paste back
 
-Warnings and errors start with the tag that carries the wrapper's commit (`$_CLAUDE_SANDBOX_TAG` / `$script:ClaudeSandboxTag`), and say how to retry or undo by hand.
+Warnings and errors start with the tag that carries the wrapper's commit (`$_AGENT_SANDBOX_TAG` / `$script:AgentSandboxTag`), and say how to retry or undo by hand.

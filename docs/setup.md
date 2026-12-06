@@ -23,9 +23,9 @@ sbx policy init balanced                     # network policy
 sbx secret set github --command 'gh auth token'  # lets sandboxes git push and use gh
 
 # 4. Get the scripts and load the wrapper in every new terminal
-git clone https://github.com/mookeyj79/Claude-Sandbox.git
+git clone https://github.com/mookeyj79/Agent-Sandbox.git Agent-Sandbox
 if (!(Test-Path $PROFILE)) { New-Item -ItemType File -Path $PROFILE -Force | Out-Null }
-Add-Content $PROFILE "`n. $PWD\Claude-Sandbox\claude-sandbox.ps1"
+Add-Content $PROFILE "`n. $PWD\Agent-Sandbox\agent-sandbox.ps1"
 ```
 
 **Linux:** step 1 depends on your package manager. The rest is the same everywhere.
@@ -84,13 +84,15 @@ sbx policy init balanced                     # network policy
 sbx secret set github --command 'gh auth token'  # lets sandboxes git push and use gh
 
 # 5. Get the scripts and load the wrapper in every new terminal
-git clone https://github.com/mookeyj79/Claude-Sandbox.git
-echo "source $PWD/Claude-Sandbox/claude-sandbox.sh" >> ~/.bashrc   # or ~/.zshrc
+git clone https://github.com/mookeyj79/Agent-Sandbox.git Agent-Sandbox
+echo "source $PWD/Agent-Sandbox/agent-sandbox.sh" >> ~/.bashrc   # or ~/.zshrc
 ```
 
 On a distro built on Ubuntu or Debian (Linux Mint, Pop!_OS, ...), follow the steps for the release it's built on. Other distros (Arch, openSUSE, Debian 12, ...): see [Install `sbx`](#2-install-sbx) for the tarball.
 
 **macOS (Sonoma 14+, Apple silicon):** `brew trust docker/tap && brew install docker/tap/sbx git gh`, then steps 3–5 above.
+
+This loads the wrapper with Claude as the only chosen agent. To choose others, such as OpenCode, set `AGENT_SANDBOX_AGENTS` before the line that loads it: see [Load the wrapper](#7-load-the-wrapper).
 
 The sections below explain each step.
 
@@ -128,7 +130,7 @@ You don't need Docker Desktop or Docker Engine. You do need [Git](https://git-sc
 
 ## 2. Install `sbx`
 
-You need **0.51.0 or newer** for Claude to read [earlier sessions](../README.md#earlier-sessions). Check with `sbx version` after installing.
+You need **0.51.0 or newer** for agents to read [earlier sessions](../README.md#earlier-sessions). Check with `sbx version` after installing.
 
 **Windows:**
 
@@ -195,7 +197,7 @@ sbx policy init balanced
 
 Allow a host with `sbx policy allow network example.com`. See blocked requests waiting for approval with `sbx policy approval ls`. Undo the preset with `sbx policy reset`.
 
-Doing a lot of web research, or need Claude to reach a service on your machine? [NETWORK-POLICY.md](../NETWORK-POLICY.md) shows how to allow public websites and your machine's localhost while blocking the rest of your local network.
+Doing a lot of web research, or need an agent to reach a service on your machine? [NETWORK-POLICY.md](../NETWORK-POLICY.md) shows how to allow public websites and your machine's localhost while blocking the rest of your local network.
 
 ## 5. GitHub access
 
@@ -205,7 +207,7 @@ sbx secret set github --command 'gh auth token'
 
 This tells `sbx` to get your GitHub token by running `gh auth token` on your machine, and its proxy then adds the token to Git and `gh` traffic from every sandbox. Without it, `git push` fails with `could not read Username for 'https://github.com'` or a rejected-token error. You need the [GitHub CLI](https://cli.github.com/) installed and signed in on the host (`gh auth login`).
 
-**Run it once, not every time.** The secret is global, and every `claude` run creates a new sandbox, so each one picks it up. `gh auth status` inside the sandbox will still say "not logged in". That's expected, because the token is added at the network level.
+**Run it once, not every time.** The secret is global, and every run of an agent creates a new sandbox, so each one picks it up. `gh auth status` inside the sandbox will still say "not logged in". That's expected, because the token is added at the network level.
 
 **A new token needs nothing.** `sbx` runs `gh auth token` again when its cached copy is more than 55 minutes old, so a new `gh auth login` or a rotated token is picked up on its own. If you stored the token itself earlier (`sbx secret set github -t ...`), switch with `sbx secret set github --command 'gh auth token' -f`.
 
@@ -214,23 +216,27 @@ This tells `sbx` to get your GitHub token by running `gh auth token` on your mac
 Clone this repo anywhere you like. The next step points at that folder.
 
 ```
-git clone https://github.com/mookeyj79/Claude-Sandbox.git
+git clone https://github.com/mookeyj79/Agent-Sandbox.git Agent-Sandbox
 ```
 
 ## 7. Load the wrapper
 
-**PowerShell:** add this line to your profile (`notepad $PROFILE`), using the folder you cloned into:
+Choose your agents with `AGENT_SANDBOX_AGENTS`: the ids of the agents whose commands you want, separated by commas (`claude`, `opencode`, `codex`, `copilot`, `devin`, `droid`). Unset means `claude`. See [Agents](../README.md#agents).
+
+**PowerShell:** add these lines to your profile (`notepad $PROFILE`), using the folder you cloned into:
 
 ```powershell
-. C:\path\to\Claude-Sandbox\claude-sandbox.ps1
+$env:AGENT_SANDBOX_AGENTS = 'claude,opencode'
+. C:\path\to\Agent-Sandbox\agent-sandbox.ps1
 ```
 
-The leading `. ` (dot, space) is required. Without it the `claude` function disappears as soon as the script ends. If your profile is split into include files (such as `conf.d\*.ps1`), the line can go in one of those.
+The leading `. ` (dot, space) is required. Without it the agent commands disappear as soon as the script ends. If your profile is split into include files (such as `conf.d\*.ps1`), the lines can go in one of those.
 
-**bash / zsh / Git Bash:** add this to `~/.bashrc` or `~/.zshrc`:
+**bash / zsh / Git Bash:** add these to `~/.bashrc` or `~/.zshrc`:
 
 ```bash
-source /path/to/Claude-Sandbox/claude-sandbox.sh
+export AGENT_SANDBOX_AGENTS=claude,opencode
+source /path/to/Agent-Sandbox/agent-sandbox.sh
 ```
 
 ## 8. First run
@@ -241,16 +247,17 @@ claude
 ```
 
 - The first run downloads the sandbox image, about 430 MB. After that, a run starts in about 30 seconds, including the Claude Code update.
-- Run `/login` inside Claude. You only need to **once**: `sbx` stores the login globally (`sbx secret ls` shows `anthropic (oauth configured)`), and later sandboxes start logged in.
-- To use an API key instead: `sbx secret set anthropic`. The key stays in Windows Credential Manager or the OS keychain and is added by a proxy, so the sandbox never sees it.
+- Each agent signs in once, and `sbx` keeps the sign-in for later sandboxes. See [Signing in](../README.md#signing-in) for each agent.
+- **Claude:** run `/login` inside Claude. `sbx` stores the login globally (`sbx secret ls` shows `anthropic (oauth configured)`), and later sandboxes start logged in. To use an API key instead: `sbx secret set anthropic`. The key stays in Windows Credential Manager or the OS keychain and is added by a proxy, so the sandbox never sees it.
+- **OpenCode:** before the first `opencode` run, `sbx secret set openai --oauth` signs in with ChatGPT, or `sbx secret set openai` stores an OpenAI API key.
 
 ## Uninstall
 
-1. Remove the wrapper line from your PowerShell profile or `~/.bashrc` / `~/.zshrc`. If the install added it, remove the block between `# >>> claude-sandbox >>>` and `# <<< claude-sandbox <<<` there, or in Nowhere's local override (`~/.config/nowhere/local.ps1` or `local.zsh`).
+1. Remove the wrapper line from your PowerShell profile or `~/.bashrc` / `~/.zshrc`. If the install added it, remove the block between `# >>> agent-sandbox >>>` and `# <<< agent-sandbox <<<` there (`claude-sandbox` in an install from before the rename), or in Nowhere's local override (`~/.config/nowhere/local.ps1` or `local.zsh`).
 2. `sbx reset` deletes all sandboxes, secrets and the network policy. Then uninstall `sbx`:
    - Windows: `winget uninstall Docker.sbx`
    - `apt`: `sudo apt remove docker-sbx`
    - `dnf`: `sudo dnf remove docker-sbx`
    - Tarball: `rm -rf ~/.docker/sbx`, and remove the `PATH` line from `~/.bashrc`
    - macOS: `brew uninstall sbx`
-3. Optionally delete the saved history (`%LOCALAPPDATA%\claude-sandbox\` on Windows, `~/.local/share/claude-sandbox/` on Linux/macOS), `~/.claude-sandbox-skills-updated`, `~/.claude-sandbox-skills-added`, `~/.claude-sandbox-images-pruned` and the folder you cloned.
+3. Optionally delete the saved history (`%LOCALAPPDATA%\agent-sandbox\` on Windows, `~/.local/share/agent-sandbox/` on Linux/macOS), `~/.agent-sandbox-skills-updated`, `~/.agent-sandbox-skills-added`, `~/.agent-sandbox-images-pruned` and the folder you cloned.

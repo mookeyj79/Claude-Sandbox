@@ -3,7 +3,8 @@
 #   tests/check.sh          lint, then tests
 #   tests/check.sh lint     ShellCheck, plus the text checks
 #   tests/check.sh text     .ps1 files must be ASCII, SKILL.md frontmatter quoted (grep and awk only)
-#   tests/check.sh test     bats
+#   tests/check.sh test     bats, then the OpenCode plugin tests
+#   tests/check.sh plugins  the OpenCode plugin tests (bun test); skipped when bun isn't installed
 # PowerShell (Pester, PSScriptAnalyzer) runs only in CI, on Windows.
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -20,7 +21,7 @@ need() {
 
 lint() {
     need shellcheck
-    shellcheck -x claude-sandbox.sh install.sh tests/fake-tools/* sandbox/setup.sh sandbox/statusline.sh tests/helpers.bash tests/check.sh .githooks/pre-commit || return 1
+    shellcheck -x agent-sandbox.sh claude-sandbox.sh install.sh tests/fake-tools/* sandbox/setup.sh sandbox/launch.sh sandbox/statusline.sh tests/helpers.bash tests/check.sh .githooks/pre-commit || return 1
     text
 }
 
@@ -46,13 +47,26 @@ text() {
 
 tests() {
     need bats
-    bats tests/
+    bats tests/ && plugins
+}
+
+# OpenCode runs its plugins with Bun; each test calls a plugin's hook with fake inputs. CI always
+# has bun, so a missing one fails there; here it's optional (Debian: apt-get install bun from the
+# DHI repository).
+plugins() {
+    if ! command -v bun >/dev/null 2>&1; then
+        [ -z "${CI:-}" ] || { echo "check: bun is missing; install it first" >&2; return 1; }
+        echo "check: bun isn't installed, so the OpenCode plugin tests were skipped (CI runs them)" >&2
+        return 0
+    fi
+    bun test tests/
 }
 
 case "$what" in
     lint) lint ;;
     text) text ;;
     test) tests ;;
+    plugins) plugins ;;
     all)  lint && tests ;;
-    *)    echo "usage: tests/check.sh [lint|text|test]" >&2; exit 2 ;;
+    *)    echo "usage: tests/check.sh [lint|text|test|plugins]" >&2; exit 2 ;;
 esac

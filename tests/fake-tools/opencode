@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Fake for tests/setup.bats: the opencode CLI inside a sandbox. Each call is logged as one line
+# to $FAKE_TOOLS_DIR/calls, each argument in brackets so their boundaries show, and printed the
+# same way (to stderr for `session list` and `session export`, whose stdout is their data).
+# Exits with the number in $FAKE_TOOLS_DIR/opencode-exit, if there is one. `--version` prints
+# $FAKE_TOOLS_DIR/opencode-version instead, if there is one.
+#
+# Sessions, in $FAKE_TOOLS_DIR:
+#   sessions.json      what `session list --format json` prints, as OpenCode does: a JSON array
+#                      of {id, updated, ...}. Missing: prints nothing, as OpenCode does with no
+#                      sessions.
+#   export-fails       if present, `session export` fails
+# `session export <id>` prints {"info": {"id", "time": {"updated"}}, "messages": []}, with
+# updated from sessions.json.
+#
+# Providers and models, in $FAKE_TOOLS_DIR:
+#   models             what `opencode models` prints: <provider>/<model> lines (missing: none)
+#   auth-list          what `opencode auth list` prints, as OpenCode does: name, method, source
+#                      columns (missing: nothing)
+line="$(basename "$0")"
+for a; do line="$line [$a]"; done
+echo "$line" >> "$FAKE_TOOLS_DIR/calls"
+if [ "$*" = --version ] && [ -f "$FAKE_TOOLS_DIR/opencode-version" ]; then
+    cat "$FAKE_TOOLS_DIR/opencode-version"
+    [ -f "$FAKE_TOOLS_DIR/opencode-exit" ] && exit "$(cat "$FAKE_TOOLS_DIR/opencode-exit")"
+    exit 0
+fi
+[ -f "$FAKE_TOOLS_DIR/opencode-exit" ] && { echo "$line"; exit "$(cat "$FAKE_TOOLS_DIR/opencode-exit")"; }
+case "${1:-} ${2:-}" in
+    "models ")
+        [ -f "$FAKE_TOOLS_DIR/models" ] && cat "$FAKE_TOOLS_DIR/models"
+        exit 0 ;;
+    "auth list")
+        [ -f "$FAKE_TOOLS_DIR/auth-list" ] && cat "$FAKE_TOOLS_DIR/auth-list"
+        exit 0 ;;
+    "session list")
+        echo "$line" >&2
+        [ -f "$FAKE_TOOLS_DIR/sessions.json" ] && cat "$FAKE_TOOLS_DIR/sessions.json"
+        exit 0 ;;
+    "session export")
+        echo "$line" >&2
+        [ -f "$FAKE_TOOLS_DIR/export-fails" ] && { echo "Error: export failed" >&2; exit 1; }
+        jq -c --arg id "${3:-}" '{info: {id: $id, time: {updated: (.[] | select(.id == $id) | .updated)}}, messages: []}' \
+            "$FAKE_TOOLS_DIR/sessions.json"
+        exit 0 ;;
+esac
+echo "$line"
+exit 0

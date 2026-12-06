@@ -10,8 +10,8 @@ setup_fake_sbx() {
     mkdir -p "$FAKE_SBX_DIR" "$HOME"
     : > "$FAKE_SBX_DIR/calls"
     PATH="$REPO_ROOT/tests/fake-sbx:$PATH"
-    # shellcheck source=claude-sandbox.sh  # paths are from the repo root, where CI runs
-    source "$REPO_ROOT/claude-sandbox.sh"
+    # shellcheck source=agent-sandbox.sh  # paths are from the repo root, where CI runs
+    source "$REPO_ROOT/agent-sandbox.sh"
 }
 
 # The sbx calls made so far, one per line, arguments joined by spaces.
@@ -32,3 +32,7 @@ sandbox_file() {
     mkdir -p "$(dirname "$f")"
     printf '%s' "$3" > "$f"
 }
+
+# The rows of tests/agents.tsv, comments dropped: id, host binary, defines <id>, skills, settings,
+# tab-separated. Agent-neutral tests run once per row.
+agent_rows() { grep -v '^#' "$REPO_ROOT/tests/agents.tsv"; }
